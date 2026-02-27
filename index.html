@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart DB System (MQTT)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root{--bg:#081523;--bg2:#0d2540;--panel:#132b47;--panel2:#10233b;--line:#2f557d;--txt:#eaf4ff;--muted:#9eb8d8;--ok:#2fd18b;--bad:#ff6b6b;--warn:#f4c24e;--eb:#4db2ff;--pv:#f4b740}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Outfit",sans-serif;color:var(--txt);min-height:100vh;background:radial-gradient(900px 450px at -15% -10%,#1e4f7e 0%,transparent 50%),radial-gradient(900px 450px at 115% -20%,#16496e 0%,transparent 50%),linear-gradient(155deg,var(--bg),var(--bg2))}
+    .layout{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+    .sidebar{background:#0b1d31;border-right:1px solid #254a71;padding:16px}
+    .brand{font-size:1.1rem;font-weight:800;margin-bottom:14px}
+    .nav{display:grid;gap:8px}
+    .nav-btn{background:#133050;color:#dcecff;border:1px solid #355f8c;border-radius:12px;padding:10px;text-align:left;font-weight:700;cursor:pointer}
+    .nav-btn.active{background:#1e4570;border-color:#6b97c7}
+    .main{padding:16px}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+    .status-wrap{display:flex;gap:8px;flex-wrap:wrap}
+    .pill{padding:6px 11px;border-radius:999px;font-size:12px;font-weight:800;background:#294563;color:#dbecff}
+    .pill.ok{background:#2fd18b28;color:var(--ok)}
+    .pill.bad{background:#ff6b6b28;color:var(--bad)}
+    .pill.warn{background:#f4c24e2a;color:var(--warn)}
+    .pill.eb{background:#4db2ff29;color:var(--eb)}
+    .pill.pv{background:#f4b74029;color:var(--pv)}
+    .page{display:none}.page.active{display:block}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+    .card{background:linear-gradient(165deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 12px 30px rgba(0,0,0,.2)}
+    .card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+    .card-head h3{margin:0}
+    .metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .metric{background:#0f2238;border:1px solid #33577f;border-radius:10px;padding:9px}
+    .metric .k{font-size:12px;color:var(--muted)}
+    .metric .v{margin-top:4px;font-size:1.02rem;font-weight:700}
+    .actions,.line-toggle{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{border:none;border-radius:10px;padding:9px 12px;color:#fff;font-weight:700;cursor:pointer}
+    .btn.on{background:#1f7a52}
+    .btn.off{background:#8b2f3a}
+    .line-btn{background:#133050;color:#dcecff;border:1px solid #355f8c;border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:700}
+    .line-btn.active{border-color:#7aa5d5;background:#1e4570}
+    .meta{margin-top:10px;font-size:12px;color:var(--muted);display:grid;gap:4px}
+    .room-wrap{max-width:1200px;margin:0 auto}
+    .room-card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:12px}
+    .room-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .room-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+    .room-pill{padding:5px 10px;border-radius:999px;font-weight:700;font-size:12px}
+    .room-ok{background:#14532d;color:#86efac}
+    .room-bad{background:#7f1d1d;color:#fca5a5}
+    .room-warn{background:#78350f;color:#fcd34d}
+    .room-btn{padding:10px 12px;border:none;border-radius:8px;font-weight:700;cursor:pointer;color:white}
+    .room-on{background:#16a34a}
+    .room-off{background:#dc2626}
+    .room-pending{opacity:.65}
+    @media (max-width:900px){.layout{grid-template-columns:1fr}.sidebar{border-right:none;border-bottom:1px solid #254a71}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">SMART DB SYSTEM</div>
+    <div class="nav">
+      <button id="nav-db" class="nav-btn active">DB Management</button>
+      <button id="nav-grid" class="nav-btn">Smart Grid</button>
+      <button id="nav-room" class="nav-btn">Smart Control</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <div>MQTT Base: <b>smartdb/site-001</b></div>
+      <div class="status-wrap"><span id="mqttStatus" class="pill warn">MQTT...</span></div>
+    </div>
+
+    <section id="page-db" class="page active">
+      <div class="grid">
+        <div class="card">
+          <div class="card-head"><h3>DB 1</h3><span id="db1-status" class="pill bad">OFF</span></div>
+          <div class="actions">
+            <button id="db1-on" class="btn on">Turn ON</button>
+            <button id="db1-off" class="btn off">Turn OFF</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>DB 2</h3><span id="db2-status" class="pill bad">OFF</span></div>
+          <div class="actions">
+            <button id="db2-on" class="btn on">Turn ON</button>
+            <button id="db2-off" class="btn off">Turn OFF</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-grid" class="page">
+      <div class="card">
+        <div class="card-head"><h3>Smart Grid Selection</h3><span id="lineMode" class="pill eb">EB MODE</span></div>
+        <div class="line-toggle">
+          <button id="lineEb" class="line-btn active">EB Line</button>
+          <button id="linePv" class="line-btn">Solar Line</button>
+        </div>
+        <div class="metric-grid">
+          <div class="metric"><div class="k">Voltage</div><div id="g-voltage" class="v">0.0 V</div></div>
+          <div class="metric"><div class="k">Current</div><div id="g-current" class="v">0.00 A</div></div>
+          <div class="metric"><div class="k">Power Factor</div><div id="g-pf" class="v">0.000</div></div>
+          <div class="metric"><div class="k">Power</div><div id="g-power" class="v">0.000 kW</div></div>
+          <div class="metric"><div class="k">Power Efficiency</div><div id="g-eff" class="v">0.0 %</div></div>
+          <div class="metric"><div class="k">Total Energy</div><div id="g-energy" class="v">0.00 kWh</div></div>
+        </div>
+        <div class="meta">
+          <div>Active Topic: <b id="g-path">smartdb/site-001/master1/eb/values</b></div>
+          <div>Updated: <b id="g-updated">-</b></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-room" class="page">
+      <div class="room-wrap">
+        <div class="grid">
+          <div class="room-card">
+            <div class="room-row" style="justify-content:space-between">
+              <h3 style="margin:0">Bedroom Smart Control</h3>
+              <span id="bedroom-online" class="room-pill room-warn">WAITING</span>
+            </div>
+            <div class="room-card" style="margin-top:10px;margin-bottom:10px">
+              <h4 style="margin-top:0">PZEM Live</h4>
+              <div class="room-grid">
+                <div><div class="k">Voltage</div><div id="bedroom-v" class="v">0.0 V</div></div>
+                <div><div class="k">Current</div><div id="bedroom-c" class="v">0.00 A</div></div>
+                <div><div class="k">Power</div><div id="bedroom-p" class="v">0.000 kW</div></div>
+                <div><div class="k">Power Factor</div><div id="bedroom-pf" class="v">0.000</div></div>
+                <div><div class="k">Efficiency</div><div id="bedroom-eff" class="v">0.0 %</div></div>
+                <div><div class="k">Energy</div><div id="bedroom-kwh" class="v">0.00 kWh</div></div>
+              </div>
+            </div>
+            <h4 style="margin-top:0">Channels</h4>
+            <div id="bedroom-switches" class="room-grid"></div>
+          </div>
+
+          <div class="room-card">
+            <div class="room-row" style="justify-content:space-between">
+              <h3 style="margin:0">Kitchen Smart Control</h3>
+              <span id="kitchen-online" class="room-pill room-warn">WAITING</span>
+            </div>
+            <div class="room-card" style="margin-top:10px;margin-bottom:10px">
+              <h4 style="margin-top:0">PZEM Live</h4>
+              <div class="room-grid">
+                <div><div class="k">Voltage</div><div id="kitchen-v" class="v">0.0 V</div></div>
+                <div><div class="k">Current</div><div id="kitchen-c" class="v">0.00 A</div></div>
+                <div><div class="k">Power</div><div id="kitchen-p" class="v">0.000 kW</div></div>
+                <div><div class="k">Power Factor</div><div id="kitchen-pf" class="v">0.000</div></div>
+                <div><div class="k">Efficiency</div><div id="kitchen-eff" class="v">0.0 %</div></div>
+                <div><div class="k">Energy</div><div id="kitchen-kwh" class="v">0.00 kWh</div></div>
+              </div>
+            </div>
+            <h4 style="margin-top:0">Channels</h4>
+            <div id="kitchen-switches" class="room-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const MQTT_URL = "wss://u660b616.ala.eu-central-1.emqxsl.com:8084/mqtt";
+const MQTT_USERNAME = "DBSYSTEM";
+const MQTT_PASSWORD = "santhosh2409";
+const SITE_ID = "site-001";
+const ROOMS = ["bedroom", "kitchen"];
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d=2) => Number(v || 0).toFixed(d);
+
+const TOPIC = {
+  modeSet: `smartdb/${SITE_ID}/master1/mode/set`,
+  modeState: `smartdb/${SITE_ID}/master1/mode/state`,
+  ebValues: `smartdb/${SITE_ID}/master1/eb/values`,
+  pvValues: `smartdb/${SITE_ID}/master1/pv/values`,
+  dbSet: (n) => `smartdb/${SITE_ID}/db/${n}/main/set`,
+  dbState: (n) => `smartdb/${SITE_ID}/db/${n}/main/state`,
+  online: (room) => `smartdb/${SITE_ID}/room/${room}/online`,
+  tele: (room) => `smartdb/${SITE_ID}/room/${room}/telemetry`,
+  roomChSet: (room,ch) => `smartdb/${SITE_ID}/room/${room}/ch/${ch}/set`
+};
+
+const state = {
+  selectedLine: "eb",
+  ebValues: {},
+  pvValues: {},
+  rooms: {
+    bedroom: { telemetry:{}, ch:[{ac:0,relay:0,pending:false},{ac:0,relay:0,pending:false},{ac:0,relay:0,pending:false},{ac:0,relay:0,pending:false}] },
+    kitchen: { telemetry:{}, ch:[{ac:0,relay:0,pending:false},{ac:0,relay:0,pending:false},{ac:0,relay:0,pending:false},{ac:0,relay:0,pending:false}] }
+  }
+};
+
+function setPage(page){
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  $(`page-${page}`).classList.add("active");
+  $(`nav-${page}`).classList.add("active");
+}
+function setMqttStatus(text, cls){ $("mqttStatus").textContent = text; $("mqttStatus").className = `pill ${cls}`; }
+function renderDb(dbNo, on){ const e = $(`db${dbNo}-status`); e.textContent = on ? "ON" : "OFF"; e.className = `pill ${on ? "ok":"bad"}`; }
+
+function parseOnOff(v){
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v === 1;
+  const s = String(v ?? "").trim().toLowerCase();
+  return s === "1" || s === "on" || s === "true";
+}
+
+function setLineUI(line){
+  state.selectedLine = line === "pv" ? "pv" : "eb";
+  const eb = state.selectedLine === "eb";
+  $("lineEb").classList.toggle("active", eb);
+  $("linePv").classList.toggle("active", !eb);
+  $("lineMode").textContent = eb ? "EB MODE" : "PV MODE";
+  $("lineMode").className = `pill ${eb ? "eb":"pv"}`;
+  $("g-path").textContent = eb ? TOPIC.ebValues : TOPIC.pvValues;
+  renderGridValues(eb ? state.ebValues : state.pvValues);
+}
+function renderGridValues(v={}){
+  $("g-voltage").textContent = `${fmt(v.voltage,1)} V`;
+  $("g-current").textContent = `${fmt(v.current,2)} A`;
+  $("g-pf").textContent = fmt(v.power_factor,3);
+  $("g-power").textContent = `${fmt(v.power,3)} kW`;
+  $("g-eff").textContent = `${fmt(v.power_efficiency,1)} %`;
+  $("g-energy").textContent = `${fmt(v.total_energy_kwh,2)} kWh`;
+  $("g-updated").textContent = v.updatedAt ? String(v.updatedAt) : "-";
+}
+
+function renderRoomTelemetry(room, d){
+  state.rooms[room].telemetry = d || {};
+  $(`${room}-v`).textContent = `${fmt(d.voltage,1)} V`;
+  $(`${room}-c`).textContent = `${fmt(d.current,2)} A`;
+  $(`${room}-p`).textContent = `${fmt(d.power,3)} kW`;
+  $(`${room}-pf`).textContent = fmt(d.power_factor,3);
+  $(`${room}-eff`).textContent = `${fmt(d.power_efficiency,1)} %`;
+  $(`${room}-kwh`).textContent = `${fmt(d.total_energy_kwh,2)} kWh`;
+}
+
+function renderRoomSwitches(room){
+  const wrap = $(`${room}-switches`);
+  wrap.innerHTML = "";
+
+  for (let i = 0; i < 4; i++) {
+    const ch = i + 1;
+    const s = state.rooms[room].ch[i];
+    const isOn = !!s.relay;
+    const btn = document.createElement("button");
+    btn.className = `room-btn ${isOn ? "room-on" : "room-off"} ${s.pending ? "room-pending" : ""}`;
+
+    if (room === "bedroom") {
+      btn.textContent = `CH${ch} ${isOn ? "ON" : "OFF"} | AC ${s.ac ? "ON" : "OFF"}${s.pending ? " (SENDING)" : ""}`;
+      btn.onclick = () => {
+        const target = isOn ? 0 : 1;
+        s.pending = true;
+        renderRoomSwitches(room);
+        client.publish(TOPIC.roomChSet(room, ch), JSON.stringify({ state: target, ts: Date.now(), source: "web" }), { qos: 1 });
+      };
+    } else {
+      btn.textContent = `CH${ch} ${isOn ? "ON" : "OFF"}`;
+      btn.onclick = () => {
+        const target = isOn ? 0 : 1;
+        s.relay = target;
+        s.pending = false;
+        renderRoomSwitches(room);
+        client.publish(TOPIC.roomChSet(room, ch), JSON.stringify({ state: target, ts: Date.now(), source: "web" }), { qos: 1 });
+      };
+    }
+
+    wrap.appendChild(btn);
+  }
+}
+function setRoomOnline(room, isOnline){
+  $(`${room}-online`).textContent = isOnline ? "ONLINE" : "OFFLINE";
+  $(`${room}-online`).className = `room-pill ${isOnline ? "room-ok":"room-bad"}`;
+}
+
+const client = mqtt.connect(MQTT_URL, {
+  username: MQTT_USERNAME,
+  password: MQTT_PASSWORD,
+  clean: true,
+  reconnectPeriod: 1000,
+  connectTimeout: 10000,
+  keepalive: 30
+});
+
+client.on("connect", () => {
+  setMqttStatus("MQTT Connected","ok");
+
+  client.subscribe(TOPIC.modeState, {qos:1});
+  client.subscribe(TOPIC.ebValues, {qos:0});
+  client.subscribe(TOPIC.pvValues, {qos:0});
+  client.subscribe(TOPIC.dbState(1), {qos:1});
+  client.subscribe(TOPIC.dbState(2), {qos:1});
+
+  ROOMS.forEach(room => {
+    client.subscribe(TOPIC.online(room), {qos:1});
+    client.subscribe(TOPIC.tele(room), {qos:0});
+    client.subscribe(`smartdb/${SITE_ID}/room/${room}/ch/+/state`, {qos:1});
+  });
+});
+
+client.on("reconnect", () => setMqttStatus("MQTT Reconnecting...","warn"));
+client.on("error", () => setMqttStatus("MQTT Error","bad"));
+
+client.on("message", (topic, payload) => {
+  const raw = payload.toString();
+  let d = {};
+  try { d = JSON.parse(raw); } catch {}
+
+  if (topic === TOPIC.modeState) {
+    const mode = d.mode || raw.toLowerCase();
+    if (mode === "eb" || mode === "pv") setLineUI(mode);
+    return;
+  }
+  if (topic === TOPIC.ebValues) { state.ebValues = d; if (state.selectedLine === "eb") renderGridValues(d); return; }
+  if (topic === TOPIC.pvValues) { state.pvValues = d; if (state.selectedLine === "pv") renderGridValues(d); return; }
+
+  if (topic === TOPIC.dbState(1)) { renderDb(1, parseOnOff(d.state ?? raw)); return; }
+  if (topic === TOPIC.dbState(2)) { renderDb(2, parseOnOff(d.state ?? raw)); return; }
+
+  for (const room of ROOMS){
+    if (topic === TOPIC.online(room)) { setRoomOnline(room, raw === "online"); return; }
+    if (topic === TOPIC.tele(room)) { renderRoomTelemetry(room, d); return; }
+
+    const m = topic.match(new RegExp(`^smartdb/${SITE_ID}/room/${room}/ch/(\\d+)/state$`));
+    if (m) {
+      const ch = Number(m[1]) - 1;
+      if (ch >= 0 && ch < 4) {
+        state.rooms[room].ch[ch].ac = d.ac ? 1 : 0;
+        state.rooms[room].ch[ch].relay = d.relay !== undefined ? (d.relay ? 1 : 0) : (d.state ? 1 : 0);
+        state.rooms[room].ch[ch].pending = false;
+        renderRoomSwitches(room);
+      }
+      return;
+    }
+  }
+});
+
+function setDbMain(dbNo, value){
+  client.publish(TOPIC.dbSet(dbNo), JSON.stringify({ state: value ? 1 : 0, ts: Date.now(), source: "web" }), { qos: 1 });
+}
+
+function setMode(line){
+  setLineUI(line);
+  client.publish(TOPIC.modeSet, JSON.stringify({mode:line, ts:Date.now(), source:"web"}), {qos:1});
+}
+
+$("db1-on").onclick = () => setDbMain(1,1);
+$("db1-off").onclick = () => setDbMain(1,0);
+$("db2-on").onclick = () => setDbMain(2,1);
+$("db2-off").onclick = () => setDbMain(2,0);
+
+$("lineEb").onclick = () => setMode("eb");
+$("linePv").onclick = () => setMode("pv");
+
+$("nav-db").onclick = () => setPage("db");
+$("nav-grid").onclick = () => setPage("grid");
+$("nav-room").onclick = () => setPage("room");
+
+setLineUI("eb");
+renderRoomSwitches("bedroom");
+renderRoomSwitches("kitchen");
+setPage("db");
+</script>
+
+</body>
+</html>
